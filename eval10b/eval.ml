@@ -68,6 +68,13 @@ and run_c c s t m = match (c, s) with
         run_c ((is', (v1 :: vs)) :: (is, vs) :: c) (v2s' :: s) t m
       | _ -> failwith "IGrab: unexpected s"
     end
+  | ((IGrabm (is') :: is, vs) :: c, s) ->
+    begin match m with
+        MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
+        run_c ((is', (v1 :: vs)) :: c0) (v2s :: s0) t0 m0
+      | _ ->
+        run_c ((is, vs) :: c) (push (VFun (is', vs)) s) t m
+    end
   | ((IApply :: is, vs) :: c, s) ->
     begin match s with
         (VFun (is', vs') :: v1 :: v2s) :: s ->
@@ -142,12 +149,12 @@ let rec f e xs = match e with
   | Fun (x, e) -> [ICur (f_t e (x :: xs))]
   | App (e0, e2s) ->
     f_s e2s xs @ f e0 xs @ [IApply]
-  | Shift (x, e) -> [IShift (f e (x :: xs))]
-  | Control (x, e) -> [IControl (f e (x :: xs))]
+  | Shift (x, e) -> [IShift (f_id e (x :: xs))]
+  | Control (x, e) -> [IControl (f_id e (x :: xs))]
   | Shift0 (x, e) -> [IShift0 (f_t e (x :: xs))]
   | Control0 (x, e) -> [IControl0 (f_t e (x :: xs))]
   (* 案 B: | Reset (e) -> [IPushmark; IReset (f e xs)] *)
-  | Reset (e) -> [IReset (f e xs)]
+  | Reset (e) -> [IReset (f_id e xs)]
 
 (* f_t : e -> string list -> i list *)
 and f_t e xs = match e with
@@ -158,12 +165,30 @@ and f_t e xs = match e with
   | Fun (x, e) -> [IGrab (f_t e (x :: xs))]
   | App (e0, e2s) ->
     f_st e2s xs @ f e0 xs @ [IApply]
-  | Shift (x, e) -> [IShift (f e (x :: xs)); IReturn]
-  | Control (x, e) -> [IControl (f e (x :: xs)); IReturn]
+  | Shift (x, e) -> [IShift (f_id e (x :: xs)); IReturn]
+  | Control (x, e) -> [IControl (f_id e (x :: xs)); IReturn]
   | Shift0 (x, e) -> [IShift0 (f_t e (x :: xs)); IReturn]
   | Control0 (x, e) -> [IControl0 (f_t e (x :: xs)); IReturn]
   (* 案 B: | Reset (e) -> [IPushmark; IReset (f e xs); IReturn] *)
-  | Reset (e) -> [IReset (f e xs); IReturn]
+  | Reset (e) -> [IReset (f_id e xs); IReturn]
+
+(* f_id : e -> string list -> i list *)
+(* f_id e xs = f e xs の、c = idc, t = TNil が静的に保証されている位置
+   （shift / control / reset の本体）専用のコンパイル。Fun ケースだけが
+   f と異なり、ICur の代わりに IGrabm を使う。 *)
+and f_id e xs = match e with
+    Num (n) -> [INum (n)]
+  | Var (x) -> [IAccess (Env.offset x xs)]
+  | Op (e0, op, e1) ->
+    f e1 xs @ f e0 xs @ [IOp (op)]
+  | Fun (x, e) -> [IGrabm (f_t e (x :: xs))]
+  | App (e0, e2s) ->
+    f_s e2s xs @ f e0 xs @ [IApply]
+  | Shift (x, e) -> [IShift (f_id e (x :: xs))]
+  | Control (x, e) -> [IControl (f_id e (x :: xs))]
+  | Shift0 (x, e) -> [IShift0 (f_t e (x :: xs))]
+  | Control0 (x, e) -> [IControl0 (f_t e (x :: xs))]
+  | Reset (e) -> [IReset (f_id e xs)]
 
 (* f_s : e list -> string list -> i list *)
 and f_s e2s xs = match e2s with
