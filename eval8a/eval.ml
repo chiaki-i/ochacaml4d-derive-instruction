@@ -58,6 +58,21 @@ let grab i = fun vs c s t m ->
   | _ -> failwith "grab: stack is empty"
   end
 
+(* grabm : i -> i *)
+(* grab は引数スタック s の先頭フレームを見るが、grabm は m（メタ継続）の
+   先頭フレームが持つ引数スタックを見る。c = idc, t = TNil が静的に保証
+   されている位置（f_id が呼ばれる場所、つまり shift / control / reset の
+   本体）でのみ使ってよい。reset の外で待っている引数を closure を作らずに
+   直接束縛する、eval1b_7 の Grab と同じもの。 *)
+let grabm i = fun vs c s t m ->
+  begin match m with
+      MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
+        i (v1 :: vs) c0 (v2s :: s0) t0 m0
+    | _ ->
+      c (push (VFun (fun c' ((v1 :: v2s) :: s') t' m' ->
+              i (v1 :: vs) c' (v2s :: s') t' m')) s) t m
+  end
+
 (* app : v -> v -> c -> s -> t -> m -> v *)
 let rec app v0 v1 c s t m =
   match v0 with
@@ -155,12 +170,12 @@ let rec f e xs = match e with
   | Fun (x, e) -> cur (f_t e (x :: xs))
   | App (e0, e2s) ->
     f_s e2s xs >> f e0 xs >> apply
-  | Shift (x, e) -> shift (f e (x :: xs))
-  | Control (x, e) -> control (f e (x :: xs))
+  | Shift (x, e) -> shift (f_id e (x :: xs))
+  | Control (x, e) -> control (f_id e (x :: xs))
   | Shift0 (x, e) -> shift0 (f_t e (x :: xs))
   | Control0 (x, e) -> control0 (f_t e (x :: xs))
   (* 案 B: | Reset (e) -> pushmark >> reset (f e xs) *)
-  | Reset (e) -> reset (f e xs)
+  | Reset (e) -> reset (f_id e xs)
 
 (* f_t : e -> string list -> i *)
 and f_t e xs = match e with
@@ -170,12 +185,31 @@ and f_t e xs = match e with
     f e1 xs >> f e0 xs >> operation op >> return
   | Fun (x, e) -> grab (f_t e (x :: xs))
   | App (e0, e2s) -> f_st e2s xs >> f e0 xs >> apply
-  | Shift (x, e) -> shift (f e (x :: xs)) >> return
-  | Control (x, e) -> control (f e (x :: xs)) >> return
+  | Shift (x, e) -> shift (f_id e (x :: xs)) >> return
+  | Control (x, e) -> control (f_id e (x :: xs)) >> return
   | Shift0 (x, e) -> shift0 (f_t e (x :: xs)) >> return
   | Control0 (x, e) -> control0 (f_t e (x :: xs)) >> return
   (* 案 B: | Reset (e) -> pushmark >> reset (f e xs) >> return *)
-  | Reset (e) -> reset (f e xs) >> return
+  | Reset (e) -> reset (f_id e xs) >> return
+
+(* f_id : e -> string list -> i *)
+(* f_id e xs = f e xs の、c = idc, t = TNil が静的に保証されている位置
+   （shift / control / reset の本体）専用のコンパイル。Fun ケースだけが
+   f と異なり、cur（常に closure を作る）の代わりに grabm を使う。
+   他のケースは c の値を使わないので f と全く同じ形になる。 *)
+and f_id e xs = match e with
+    Num (n) -> num n
+  | Var (x) -> access (Env.offset x xs)
+  | Op (e0, op, e1) ->
+    f e1 xs >> f e0 xs >> operation op
+  | Fun (x, e) -> grabm (f_t e (x :: xs))
+  | App (e0, e2s) ->
+    f_s e2s xs >> f e0 xs >> apply
+  | Shift (x, e) -> shift (f_id e (x :: xs))
+  | Control (x, e) -> control (f_id e (x :: xs))
+  | Shift0 (x, e) -> shift0 (f_t e (x :: xs))
+  | Control0 (x, e) -> control0 (f_t e (x :: xs))
+  | Reset (e) -> reset (f_id e xs)
 
 (* f_s : e list -> string list -> i *)
 and f_s e2s xs = match e2s with
