@@ -13,7 +13,7 @@ and c = (i list * v list) list
 and i = IPushmark
       | INum of int | IAccess of int | IOp of op
       | IApply | IReturn
-      | ICur of i list | IGrab of i list
+      | ICur of i list | IGrab of i list | IGrabm of i list
       | IShift of i list | IControl of i list
       | IShift0 of i list | IControl0 of i list
       | IReset of i list
