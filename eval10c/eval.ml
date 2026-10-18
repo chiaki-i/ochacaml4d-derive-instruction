@@ -146,14 +146,10 @@ and run_c c s t m =
           s0 t0 m0
       | _ -> failwith "control0 is used without enclosing reset"
     end
-  (* 空フレームを IReset が内包するか f / f_t が IPushmark として出すかは設計の選択。
-     詳細は eval8a の reset のコメントを参照。
-     案 B: MCons ((((is, vs) :: c), s, t), m) とし、
-           f / f_t 側で [IPushmark; IReset (...)] と出す *)
   | ((IReset (i) :: is, vs) :: c, s) ->
     run_c
       ((i, vs) :: idc)
-      [[]] TNil (MCons ((((is, vs) :: c), [] :: s, t), m))
+      [[]] TNil (MCons ((((is, vs) :: c), s, t), m))
   | _ -> failwith "run_c: stack error"
 
 (* f : definitional interpreter *)
@@ -170,8 +166,7 @@ let rec f e xs = match e with
   | Control (x, e) -> [IControl (f_id e (x :: xs))]
   | Shift0 (x, e) -> [IShift0 (f_t e (x :: xs))]
   | Control0 (x, e) -> [IControl0 (f_t e (x :: xs))]
-  (* 案 B: | Reset (e) -> [IPushmark; IReset (f e xs)] *)
-  | Reset (e) -> [IReset (f_id e xs)]
+  | Reset (e) -> [IPushmark; IReset (f_id e xs)]
 
 (* f_t : e -> string list -> i list *)
 and f_t e xs = match e with
@@ -186,13 +181,10 @@ and f_t e xs = match e with
   | Control (x, e) -> [IControl (f_id e (x :: xs)); IReturn]
   | Shift0 (x, e) -> [IShift0 (f_t e (x :: xs)); IReturn]
   | Control0 (x, e) -> [IControl0 (f_t e (x :: xs)); IReturn]
-  (* 案 B: | Reset (e) -> [IPushmark; IReset (f e xs); IReturn] *)
-  | Reset (e) -> [IReset (f_id e xs); IReturn]
+  | Reset (e) -> [IReset (f_id e xs)]
 
 (* f_id : e -> string list -> i list *)
-(* f_id e xs = f e xs の、c = idc, t = TNil が静的に保証されている位置
-   （shift / control / reset の本体）専用のコンパイル。Fun ケースだけが
-   f と異なり、ICur の代わりに IGrabm を使う。 *)
+(* f e xs の c = idc, t = TNil 特殊版。f との違いは Fun ケースだけ。 *)
 and f_id e xs = match e with
     Num (n) -> [INum (n)]
   | Var (x) -> [IAccess (Env.offset x xs)]
@@ -205,7 +197,7 @@ and f_id e xs = match e with
   | Control (x, e) -> [IControl (f_id e (x :: xs))]
   | Shift0 (x, e) -> [IShift0 (f_t e (x :: xs))]
   | Control0 (x, e) -> [IControl0 (f_t e (x :: xs))]
-  | Reset (e) -> [IReset (f_id e xs)]
+  | Reset (e) -> [IPushmark; IReset (f_id e xs)]
 
 (* f_s : e list -> string list -> i list *)
 and f_s e2s xs = match e2s with
