@@ -13,7 +13,7 @@ and c = (i list * v list) list
 and i = IPushmark
       | INum of int | IAccess of int | IOp of op
       | IApply | IAppterm | IReturn
-      | ICur of i list | IGrab of i list
+      | ICur of i list | IGrab of i list | IGrabm of i list
       | IShift of i list | IControl of i list
       | IShift0 of i list | IControl0 of i list
       | IReset of i list
@@ -68,6 +68,7 @@ and i_to_string inst = match inst with
   | IReturn -> "Return"
   | ICur (is) -> "Cur (" ^ i_list_to_string is ^ ")"
   | IGrab (is) -> "Grab (" ^ i_list_to_string is ^ ")"
+  | IGrabm (is) -> "Grabm (" ^ i_list_to_string is ^ ")"
   | IShift (is) -> "Shift (" ^ i_list_to_string is ^ ")"
   | IControl (is) -> "Control (" ^ i_list_to_string is ^ ")"
   | IShift0 (is) -> "Shift0 (" ^ i_list_to_string is ^ ")"
