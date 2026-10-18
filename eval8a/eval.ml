@@ -59,11 +59,8 @@ let grab i = fun vs c s t m ->
   end
 
 (* grabm : i -> i *)
-(* grab は引数スタック s の先頭フレームを見るが、grabm は m（メタ継続）の
-   先頭フレームが持つ引数スタックを見る。c = idc, t = TNil が静的に保証
-   されている位置（f_id が呼ばれる場所、つまり shift / control / reset の
-   本体）でのみ使ってよい。reset の外で待っている引数を closure を作らずに
-   直接束縛する、eval1b_7 の Grab と同じもの。 *)
+(* m の先頭フレームの引数列を、closure を作らずに直接束縛する。
+   c = idc, t = TNil が保証される位置（f_id）でのみ使う。 *)
 let grabm i = fun vs c s t m ->
   begin match m with
       MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
@@ -141,24 +138,10 @@ let control0 i = fun vs c s t m -> match m with
   | _ -> failwith "control0 is used without enclosing reset"
 
 (* reset : i -> i *)
-(* MCons の第 2 要素は「reset の結果に適用すべき引数列」を先頭フレームに持つ。
-   m から pop する側（idc）が app_c0 を作って必ずフレームを 1 つ消費するので、
-   非末尾の reset（f 側、適用すべき引数がない）は空フレームを 1 つ用意する必要がある。
-   末尾の reset（f_t 側）は適用すべき引数が s の先頭にすでにあるので、s のまま。
-   この空フレームを「reset が内包する」か「f / f_t が pushmark として出す」かは
-   設計の選択で、両者は同じだが、ここでは前者を採用している。
-
-   案 A（採用）: reset が内包する。f / f_t の規則が短くなる
-       let reset i = fun vs c s t m -> i vs idc [[]] TNil (MCons ((c, [] :: s, t), m))
-       f   : | Reset (e) -> reset (f e xs)
-       f_t : | Reset (e) -> reset (f e xs) >> return
-
-   案 B: f / f_t が pushmark を出す。空フレームを積むことがコード上に見える
-       let reset i = fun vs c s t m -> i vs idc [[]] TNil (MCons ((c, s, t), m))
-       f   : | Reset (e) -> pushmark >> reset (f e xs)
-       f_t : | Reset (e) -> pushmark >> reset (f e xs) >> return *)
+(* m に積むフレームの s は、reset の結果に適用する引数列を先頭に持つ。
+   末尾ではない位置の reset は、f 側が pushmark で空の引数列を用意する。 *)
 let reset i = fun vs c s t m ->
-  i vs idc [[]] TNil (MCons ((c, [] :: s, t), m))
+  i vs idc [[]] TNil (MCons ((c, s, t), m))
 
 (* f : definitional interpreter *)
 (* f : e -> string list -> v list -> c -> s -> t -> m -> v *)
@@ -174,8 +157,7 @@ let rec f e xs = match e with
   | Control (x, e) -> control (f_id e (x :: xs))
   | Shift0 (x, e) -> shift0 (f_t e (x :: xs))
   | Control0 (x, e) -> control0 (f_t e (x :: xs))
-  (* 案 B: | Reset (e) -> pushmark >> reset (f e xs) *)
-  | Reset (e) -> reset (f_id e xs)
+  | Reset (e) -> pushmark >> reset (f_id e xs)
 
 (* f_t : e -> string list -> i *)
 and f_t e xs = match e with
@@ -189,14 +171,10 @@ and f_t e xs = match e with
   | Control (x, e) -> control (f_id e (x :: xs)) >> return
   | Shift0 (x, e) -> shift0 (f_t e (x :: xs)) >> return
   | Control0 (x, e) -> control0 (f_t e (x :: xs)) >> return
-  (* 案 B: | Reset (e) -> pushmark >> reset (f e xs) >> return *)
-  | Reset (e) -> reset (f_id e xs) >> return
+  | Reset (e) -> reset (f_id e xs)
 
 (* f_id : e -> string list -> i *)
-(* f_id e xs = f e xs の、c = idc, t = TNil が静的に保証されている位置
-   （shift / control / reset の本体）専用のコンパイル。Fun ケースだけが
-   f と異なり、cur（常に closure を作る）の代わりに grabm を使う。
-   他のケースは c の値を使わないので f と全く同じ形になる。 *)
+(* f e xs の c = idc, t = TNil 特殊版。f との違いは Fun ケースだけ。 *)
 and f_id e xs = match e with
     Num (n) -> num n
   | Var (x) -> access (Env.offset x xs)
@@ -209,7 +187,7 @@ and f_id e xs = match e with
   | Control (x, e) -> control (f_id e (x :: xs))
   | Shift0 (x, e) -> shift0 (f_t e (x :: xs))
   | Control0 (x, e) -> control0 (f_t e (x :: xs))
-  | Reset (e) -> reset (f_id e xs)
+  | Reset (e) -> pushmark >> reset (f_id e xs)
 
 (* f_s : e list -> string list -> i *)
 and f_s e2s xs = match e2s with
