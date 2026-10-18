@@ -15,7 +15,7 @@ and i = ISeq of i * i
       | IPushmark | ISkip
       | INum of int | IAccess of int | IOp of op
       | IApply | IReturn
-      | ICur of i | IGrab of i
+      | ICur of i | IGrab of i | IGrabm of i
       | IShift of i | IControl of i
       | IShift0 of i | IControl0 of i
       | IReset of i
