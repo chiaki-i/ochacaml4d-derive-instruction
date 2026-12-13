@@ -68,7 +68,27 @@ and run_c c s t m =
   | ((IGrab (is') :: [], vs) :: c, s) ->
     begin match s with
         [] :: s ->
-        run_c c (push (VFun (is', vs)) s) t m
+        (* closure を作るケースを場合分けし、区切りの末尾にあたる分岐だけ
+           run_c の規則を展開して、IGrab の規則に畳み込む。 *)
+        begin match (c, s, t, m) with
+            (* 空フレームの規則を展開 *)
+            ((([], _) :: c), _, _, _) ->
+            run_c ((IGrab (is') :: [], vs) :: c) ([] :: s) t m
+            (* idc の m-pop と IReturn の規則を展開 *)
+          | ([], [] :: _, TNil, MCons ((c0, s0, t0), m0)) ->
+            run_c ((IGrab (is') :: [], vs) :: c0) s0 t0 m0
+            (* idc の trail の規則、run_h、IReturn の規則を展開 *)
+          | ([], [] :: _, Trail (Hold (c1, s1)), _) ->
+            run_c ((IGrab (is') :: [], vs) :: c1) s1 TNil m
+          | ([], [] :: _, Trail (Append (Hold (c1, s1), h')), _) ->
+            run_c ((IGrab (is') :: [], vs) :: c1) s1 (Trail (h')) m
+            (* run_h を 1 段展開して、trail を右結合に組み替える *)
+          | ([], [] :: _, Trail (Append (Append (h0, h1), h')), _) ->
+            run_c ((IGrab (is') :: [], vs) :: [])
+              ([] :: s) (Trail (Append (h0, Append (h1, h')))) m
+          | _ ->
+            run_c c (push (VFun (is', vs)) s) t m
+        end
       | (v1 :: v2s') :: s ->
         run_c ((is', (v1 :: vs)) :: c) (v2s' :: s) t m
       | _ -> failwith "IGrab: unexpected s"
@@ -78,7 +98,14 @@ and run_c c s t m =
         MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
         run_c ((is', (v1 :: vs)) :: c0) (v2s :: s0) t0 m0
       | _ ->
-        run_c c (push (VFun (is', vs)) s) t m
+        (* m の先頭の引数列が空の場合は、idc の m-pop と IReturn の規則を
+           展開して、IGrab の規則に畳み込む。 *)
+        begin match (c, s, t, m) with
+            ([], [] :: _, TNil, MCons ((c0, [] :: s0, t0), m0)) ->
+            run_c ((IGrab (is') :: [], vs) :: c0) ([] :: s0) t0 m0
+          | _ ->
+            run_c c (push (VFun (is', vs)) s) t m
+        end
     end
   | ((IApply :: is, vs) :: c, s) ->
     begin match s with
