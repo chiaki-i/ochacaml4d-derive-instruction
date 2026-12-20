@@ -195,9 +195,12 @@ and f_id e xs vs m =
     begin match m with
         MCons ((c0, v1 :: v2s, t0), m0) ->
           f_t e (x :: xs) (v1 :: vs) v2s c0 t0 m0
-      | _ ->
-        idc (VFun (fun v1 v2s' c' t' m' ->
+      | MCons ((c0, [], t0), m0) ->
+          idc (VFun (fun v1 v2s' c' t' m' ->
                 f_t e (x :: xs) (v1 :: vs) v2s' c' t' m')) TNil m
+      | MNil ->
+          (VFun (fun v1 v2s' c' t' m' ->
+                f_t e (x :: xs) (v1 :: vs) v2s' c' t' m'))
     end
   (* f の App ケースに c := idc を代入しただけ（f_id e xs vs m = f e xs vs idc TNil m
      という定義そのものの展開）。 *)
