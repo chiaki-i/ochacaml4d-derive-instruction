@@ -189,18 +189,39 @@ and f_id e xs vs m =
 
      最後の行が Grab である。reset の外で待っている引数 v1 を、closure を
      作らずにそのまま x に束縛して本体に入る。
-     m が MNil のとき、および先頭フレームの引数列が空のときは、
-     これまで通り closure を作って idc に渡す。 *)
+     先頭フレームの引数列が空のときは、Grab はできないが、同じ idc の展開で
+     closure をそのまま c0 に渡せる。
+
+     現在のコード（直前のコミット）では、このケースは
+       MCons ((c0, [], t0), m0) -> idc (VFun F) TNil m
+     と書かれていた。これは idc の定義（MCons ケース）を 1 回だけ展開すれば
+     同じ形になる。
+       idc (VFun F) TNil (MCons ((c0, [], t0), m0))
+     = app_c0 (VFun F) t0 m0            (idc の TNil / MCons ケース。
+                                         app_c0 = fun v0 t0 m0 -> app_s v0 [] c0 t0 m0)
+     = app_s (VFun F) [] c0 t0 m0       (app_c0 の展開)
+     = c0 (VFun F) t0 m0                (app_s の [] ケース)
+
+     m が MNil のときの扱いについて。上の展開の MNil の行まで進めれば
+       idc (VFun F) TNil MNil = VFun F
+     となり、idc の呼び出しを消すことは可能である。しかし、ここでは
+     あえて展開せず、idc (VFun F) TNil m の形で残す。
+     後続のステップ（継続の非関数化や関数化を経て、f_id を命令列に直す段階）
+     では、この位置は「closure を作って、その後の処理を idc に任せる」形の
+     ほうが望ましい。VFun F を積んだあと、値を返す処理は idc 側の仕事であり、
+     Grab 側が停止まで抱え込むと、その形から外れてしまう。
+     そこで、展開しなくても済むところは展開せず、一つ前の段階である
+     idc の形のまま保っている。 *)
   | Fun (x, e) ->
     begin match m with
         MCons ((c0, v1 :: v2s, t0), m0) ->
           f_t e (x :: xs) (v1 :: vs) v2s c0 t0 m0
       | MCons ((c0, [], t0), m0) ->
+          c0 (VFun (fun v1 v2s' c' t' m' ->
+                f_t e (x :: xs) (v1 :: vs) v2s' c' t' m')) t0 m0
+      | MNil ->
           idc (VFun (fun v1 v2s' c' t' m' ->
                 f_t e (x :: xs) (v1 :: vs) v2s' c' t' m')) TNil m
-      | MNil ->
-          (VFun (fun v1 v2s' c' t' m' ->
-                f_t e (x :: xs) (v1 :: vs) v2s' c' t' m'))
     end
   (* f の App ケースに c := idc を代入しただけ（f_id e xs vs m = f e xs vs idc TNil m
      という定義そのものの展開）。 *)
