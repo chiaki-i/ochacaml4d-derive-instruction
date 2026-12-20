@@ -70,7 +70,9 @@ and run_c c s t m = match (c, s) with
     begin match m with
         MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
         run_c (CSeq (i, (v1 :: vs), c0)) (v2s :: s0) t0 m0
-      | _ ->
+      | MCons ((c0, [] :: s0, t0), m0) ->
+        run_c c0 (push (VFun (i, vs)) s0) t0 m0
+      | MNil ->
         run_c c (push (VFun (i, vs)) s) t m
     end
   | IApply ->

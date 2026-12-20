@@ -65,7 +65,10 @@ let grabm i = fun vs c s t m ->
   begin match m with
       MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
         i (v1 :: vs) c0 (v2s :: s0) t0 m0
-    | _ ->
+    | MCons ((c0, [] :: s0, t0), m0) ->
+      c0 (push (VFun (fun c' ((v1 :: v2s) :: s') t' m' ->
+              i (v1 :: vs) c' (v2s :: s') t' m')) s0) t0 m0
+    | MNil ->
       c (push (VFun (fun c' ((v1 :: v2s) :: s') t' m' ->
               i (v1 :: vs) c' (v2s :: s') t' m')) s) t m
   end

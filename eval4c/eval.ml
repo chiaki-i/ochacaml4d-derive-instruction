@@ -143,7 +143,10 @@ and f_id e xs vs s m =
     begin match m with
         MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
           f_t e (x :: xs) (v1 :: vs) c0 (v2s :: s0) t0 m0
-      | _ ->
+      | MCons ((c0, [] :: s0, t0), m0) ->
+        run_c c0 (push (VFun (fun c' ((v1 :: v2s) :: s') t' m' ->
+                f_t e (x :: xs) (v1 :: vs) c' (v2s :: s') t' m')) s0) t0 m0
+      | MNil ->
         run_c idc (push (VFun (fun c' ((v1 :: v2s) :: s') t' m' ->
                 f_t e (x :: xs) (v1 :: vs) c' (v2s :: s') t' m')) s) TNil m
     end

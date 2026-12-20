@@ -72,7 +72,9 @@ and run_c c s t m = match (c, s) with
     begin match m with
         MCons ((c0, (v1 :: v2s) :: s0, t0), m0) ->
         run_c ((is', (v1 :: vs)) :: c0) (v2s :: s0) t0 m0
-      | _ ->
+      | MCons ((c0, [] :: s0, t0), m0) ->
+        run_c c0 (push (VFun (is', vs)) s0) t0 m0
+      | MNil ->
         run_c ((is, vs) :: c) (push (VFun (is', vs)) s) t m
     end
   | ((IApply :: is, vs) :: c, s) ->

@@ -125,7 +125,10 @@ and f_id e xs vs m =
     begin match m with
         MCons ((c0, v1 :: v2s, t0), m0) ->
           f_t e (x :: xs) (v1 :: vs) v2s c0 t0 m0
-      | _ ->
+      | MCons ((c0, [], t0), m0) ->
+        run_c c0 (VFun (fun v1 v2s' c' t' m' ->
+                f_t e (x :: xs) (v1 :: vs) v2s' c' t' m')) t0 m0
+      | MNil ->
         run_c idc (VFun (fun v1 v2s' c' t' m' ->
                 f_t e (x :: xs) (v1 :: vs) v2s' c' t' m')) TNil m
     end
